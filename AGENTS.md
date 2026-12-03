@@ -63,3 +63,17 @@ There is no test suite. Verify against the live panel on the VPS: `npx tsc
 (`mcr.microsoft.com/playwright:v1.48.0-jammy`, `--network host`). Test files
 must live under a home directory — snap Docker cannot see `/tmp`. Clean up
 test files and any test rows/jobs afterwards.
+
+A test build (checking that the zip, installer or build scripts work) uses
+**brotli level 1 and zip level 1**, through overrides, never by editing
+`config`. It takes ~10 s where `xz -9e` takes minutes:
+
+```bash
+LG_CFG_build_status=test LG_CFG_compression=br LG_CFG_compression_level=1 \
+LG_CFG_zip_level=1 bash build.sh make litegapps lite arm64 37
+```
+
+Use `br`, not `brotli`. Delete the test zip's
+`output/litegapps/<arch>/<sdk>/<variant>/<date>/` afterwards, since a batch
+release uploads that tree. Releases stay `xz -9e` / zip 9. Details are in
+CLAUDE.md under "Test builds".

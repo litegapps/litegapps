@@ -165,6 +165,69 @@ _litegapps_prep_modules(){
 }
 
 #################################################
+# litegapps info block in the zip's bin/litegapps
+#################################################
+# The menu script becomes /system/bin/litegapps on the device, the one
+# LiteGapps file an app such as Lico can read without root. The build fills in
+# everything it knows here, in place of the template's "# @LITEGAPPS_INFO@"
+# line, and leaves "# @LITEGAPPS_INSTALL_INFO@" for the installer
+# (write_litegapps_info in installer/customize.sh). The lines are shell, so the
+# names use "_" ("a.b=c" would run as a command) and every value is cut to
+# [A-Za-z0-9._,:-]; lists are comma separated.
+_litegapps_info_value(){ printf '%s' "$1" | tr -cd 'A-Za-z0-9._,:-'; }
+
+# _litegapps_info_apps <dir>: the app folders under any app/ or priv-app/ in it
+_litegapps_info_apps(){
+	[ -d "$1" ] || return 0
+	find "$1" -type d 2>/dev/null | grep -E '/(priv-)?app/[^/]+$' | sed 's|.*/||' | sort -u | tr '\n' ',' | sed 's/,$//'
+}
+
+# _litegapps_write_info <bin/litegapps in the build tree> <zip name>
+_litegapps_write_info(){
+	local target="$1" zipname="$2" info="$tmp/litegapps_info" src modules commit
+	if [ ! -f "$target" ] || ! grep -q '^# @LITEGAPPS_INFO@$' "$target"; then
+		printlog "! <$target> has no # @LITEGAPPS_INFO@ line, litegapps info not written"
+		return 0
+	fi
+	src="$BASED/gapps/$W_ARCH/$W_SDK"
+	modules=
+	if [ -d "$tmp77/modules" ]; then
+		modules="$(find "$tmp77/modules" -mindepth 2 -maxdepth 2 -type d 2>/dev/null | sed 's|.*/||' | sort -u | tr '\n' ',' | sed 's/,$//')"
+	fi
+	commit="$(git -C "$base" rev-parse --short HEAD 2>/dev/null)"
+	{
+		echo "# >>> litegapps info: written by the build and the installer, read by Lico. Do not edit."
+		echo "litegapps_version=$(_litegapps_info_value "v$PROP_VERSION")"
+		echo "litegapps_version_code=$(_litegapps_info_value "$PROP_VERSIONCODE")"
+		echo "litegapps_codename=$(_litegapps_info_value "$(get_config codename)")"
+		echo "litegapps_variant=$(_litegapps_info_value "$VARIANT")"
+		echo "litegapps_arch=$(_litegapps_info_value "$W_ARCH")"
+		echo "litegapps_sdk=$(_litegapps_info_value "$W_SDK")"
+		echo "litegapps_android=$(_litegapps_info_value "$(get_android_version $W_SDK)")"
+		echo "litegapps_build_status=$(_litegapps_info_value "$PROP_STATUS")"
+		echo "litegapps_builder=$(_litegapps_info_value "$PROP_BUILDER")"
+		echo "litegapps_build_date=$(date +%Y-%m-%d)"
+		echo "litegapps_build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+		echo "litegapps_build_commit=$(_litegapps_info_value "$commit")"
+		echo "litegapps_zip=$(_litegapps_info_value "$zipname")"
+		echo "litegapps_gapps_source=$(_litegapps_info_value "$(head -n1 "$src/.gapps-source" 2>/dev/null)")"
+		echo "litegapps_compression=$(_litegapps_info_value "$(get_config compression)")"
+		echo "litegapps_compression_level=$(_litegapps_info_value "$(get_config compression.level)")"
+		echo "litegapps_zip_level=$(_litegapps_info_value "$(get_config zip.level)")"
+		echo "litegapps_gapps=$(_litegapps_info_value "$(_litegapps_info_apps "$src")")"
+		echo "litegapps_modules=$(_litegapps_info_value "$modules")"
+		echo "# @LITEGAPPS_INSTALL_INFO@"
+		echo "# <<< litegapps info"
+	} > "$info"
+	# two plain passes rather than r and d in one: every sed does these alike
+	sed -i "/^# @LITEGAPPS_INFO@\$/r $info" "$target"
+	sed -i '/^# @LITEGAPPS_INFO@$/d' "$target"
+	sedlog "- litegapps info in <$target>"
+	cat "$info" >> $log
+	rm -f "$info"
+}
+
+#################################################
 # Build one flashable zip (uses W_ARCH / W_SDK / VARIANT / NAME from caller)
 #################################################
 make_flashable_litegapps(){
@@ -251,10 +314,15 @@ make_flashable_litegapps(){
 		sed -i 's,'"$(getp updateJson $MODULE_PROP)"','"${MODULE_UPDATE}"',g' $MODULE_PROP
 		# The zip's target, so the installer can refuse a wrong device with a
 		# precise message instead of failing half way (managers ignore these).
-		sed -i '/^litegapps_arch=/d;/^litegapps_sdk=/d' $MODULE_PROP
+		# The rest feeds the litegapps info block: a zip built without that
+		# block gets it from these keys at install time instead.
+		sed -i '/^litegapps_arch=/d;/^litegapps_sdk=/d;/^litegapps_android=/d;/^litegapps_status=/d;/^litegapps_build_date=/d' $MODULE_PROP
 		[ -n "$(tail -c1 $MODULE_PROP)" ] && echo >> $MODULE_PROP
 		echo "litegapps_arch=$W_ARCH" >> $MODULE_PROP
 		echo "litegapps_sdk=$W_SDK" >> $MODULE_PROP
+		echo "litegapps_android=$(get_android_version $W_SDK)" >> $MODULE_PROP
+		echo "litegapps_status=$PROP_STATUS" >> $MODULE_PROP
+		echo "litegapps_build_date=$(date +%Y-%m-%d)" >> $MODULE_PROP
 
 		if [ "$VARIANT" = "lite" ]; then
 		local NAME_ZIP="LiteGapps-${W_ARCH}-$(get_android_version $W_SDK)-$(date +%Y%m%d)-${PROP_STATUS}.zip"
@@ -262,6 +330,7 @@ make_flashable_litegapps(){
 		local NAME_ZIP="LiteGapps-$VARIANT-${W_ARCH}-$(get_android_version $W_SDK)-$(date +%Y%m%d)-${PROP_STATUS}.zip"
 		fi
 		local OUT_ZIP=$out/litegapps/$W_ARCH/$W_SDK/$VARIANT/$(date +%Y-%m-%d)/$NAME_ZIP
+		_litegapps_write_info $tmp77/bin/litegapps "$NAME_ZIP"
 		make_zip $tmp $OUT_ZIP
 	}
 

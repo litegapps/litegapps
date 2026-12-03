@@ -939,8 +939,128 @@ fi
 del $DIR_BACKUP
 
 	
-	
+
 	}
+
+# info_value <text>: only [A-Za-z0-9._,:-], so a value can never break or run
+# anything in the shell script it is written into.
+info_value(){ printf '%s' "$1" | tr -cd 'A-Za-z0-9._,:-'; }
+
+# put_lines <file> <marker line> <lines file>: the lines in place of the marker.
+# Two plain passes rather than r and d in one: every sed does these alike.
+put_lines(){
+	sed -i "/^$2\$/r $3" "$1"
+	sed -i "/^$2\$/d" "$1"
+}
+
+# info_apps <dir> <kind>: app folders under any app/ or priv-app/ in <dir>,
+# comma separated. kind "installed" leaves out debloat entries (an empty folder
+# with .replace for Magisk, a 0:0 char device for KernelSU/APatch); kind
+# "removed" lists only those.
+info_apps(){
+	local d
+	[ -d "$1" ] || return 0
+	find "$1" \( -type d -o -type c \) 2>/dev/null | grep -E '/(priv-)?app/[^/]+$' | while IFS= read -r d; do
+		if [ -c "$d" ] || [ -e "$d/.replace" ]; then
+			[ "$2" = removed ] && echo "${d##*/}"
+		else
+			[ "$2" = installed ] && echo "${d##*/}"
+		fi
+	done | sort -u | tr '\n' ',' | sed 's/,$//'
+}
+
+# write_litegapps_info <menu script>: finish the litegapps info block in
+# /system/bin/litegapps, the one LiteGapps file an app (Lico) can read without
+# root - a custom ro.* prop gets the default_prop label, which apps cannot
+# read. The build already wrote what it knows (_litegapps_write_info in
+# lib/litegapps.sh) and left "# @LITEGAPPS_INSTALL_INFO@" for this install's
+# part. The names use "_" because the lines are shell: "a.b=c" would run as a
+# command. Every install writes its own copy, so with both a kopi and a
+# systemless install, the copy Android shows at /system/bin/litegapps (the
+# module's, while it is enabled) names the install that is actually in use.
+write_litegapps_info(){
+	local target="$1" prop="$MODPATH/module.prop" info="$TMPDIR/litegapps_info"
+	local manager removed sdk android built
+	[ -f "$target" ] || return 0
+	if [ "$TYPEINSTALL" = systemless ]; then
+		if [ "$KSU_NEXT" = true ]; then manager=kernelsu_next
+		elif [ "$KSU" = true ]; then manager=kernelsu
+		elif [ "$APATCH" = true ]; then manager=apatch
+		else manager=magisk
+		fi
+		removed="$(info_apps "$MODPATH/system" removed)"
+	else
+		# kopi deletes the ROM's apps for real and keeps their names
+		[ "$BOOTMODE" = true ] && manager=android || manager=recovery
+		[ -f "$KOPIMOD/list-package-remove" ] && removed="$(sort -u "$KOPIMOD/list-package-remove" | tr '\n' ',' | sed 's/,$//')"
+	fi
+	{
+		echo "litegapps_install_type=$(info_value "$TYPEINSTALL")"
+		echo "litegapps_install_manager=$manager"
+		echo "litegapps_install_date=$(date +%Y-%m-%d)"
+		echo "litegapps_install_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+		echo "litegapps_installed=$(info_value "$(info_apps "$MODPATH/system" installed)")"
+		echo "litegapps_removed=$(info_value "$removed")"
+	} > "$info.install"
+	if grep -q '^# @LITEGAPPS_INSTALL_INFO@$' "$target"; then
+		put_lines "$target" "# @LITEGAPPS_INSTALL_INFO@" "$info.install"
+	else
+		# a zip built before the build wrote its part: all of it from module.prop
+		sdk="$(getp litegapps_sdk "$prop")"
+		[ -n "$sdk" ] || sdk=$API
+		android="$(getp litegapps_android "$prop")"
+		[ -n "$android" ] || android="$(get_android_version "$sdk")"
+		# zips before litegapps_build_date only have date=DD-MM-YYYY
+		built="$(getp litegapps_build_date "$prop")"
+		[ -n "$built" ] || built="$(getp date "$prop" | sed -n 's/^\([0-9][0-9]\)-\([0-9][0-9]\)-\([0-9][0-9][0-9][0-9]\)$/\3-\2-\1/p')"
+		{
+			echo "# >>> litegapps info: written by the build and the installer, read by Lico. Do not edit."
+			echo "litegapps_version=$(info_value "$(getp version "$prop")")"
+			echo "litegapps_version_code=$(info_value "$(getp versionCode "$prop")")"
+			echo "litegapps_variant=$(info_value "$(getp litegapps_variant "$prop")")"
+			echo "litegapps_arch=$(info_value "$ARCH")"
+			echo "litegapps_sdk=$(info_value "$sdk")"
+			echo "litegapps_android=$(info_value "$android")"
+			echo "litegapps_build_status=$(info_value "$(getp litegapps_status "$prop")")"
+			echo "litegapps_builder=$(info_value "$(getp author "$prop")")"
+			echo "litegapps_build_date=$(info_value "$built")"
+			cat "$info.install"
+			echo "# <<< litegapps info"
+		} > "$info"
+		if grep -q '^# @LITEGAPPS_INFO@$' "$target"; then
+			put_lines "$target" "# @LITEGAPPS_INFO@" "$info"
+		else
+			# a menu script without either marker: the block under the shebang
+			sed -i "1r $info" "$target"
+		fi
+	fi
+	sedlog "- LiteGapps info written to <$target>"
+	sed -n '/^# >>> litegapps info/,/^# <<< litegapps info/p' "$target" >> $log
+	del "$info" "$info.install"
+}
+
+# warn_other_install: LiteGapps installed both ways at once. Android then reads
+# the systemless module's copy of every file both installs have, while the
+# module is enabled.
+warn_other_install(){
+	local other
+	case $TYPEINSTALL in
+	systemless)
+		other="$SYSTEM/etc/kopi/modules/litegapps/module.prop"
+		if [ -f "$other" ]; then
+			printlog "! LiteGapps $(getp version "$other") is also installed in the system (kopi)."
+			printlog "  While this module is enabled, Android uses the module's files."
+		fi
+	;;
+	kopi)
+		other="/data/adb/modules/litegapps"
+		if [ -f "$other/module.prop" ] && [ ! -f "$other/remove" ] && [ ! -f "$other/disable" ]; then
+			printlog "! LiteGapps $(getp version "$other/module.prop") is also installed as a systemless module."
+			printlog "  While that module is enabled, Android uses its files, not this system install."
+		fi
+	;;
+	esac
+}
 
 
 # main path
@@ -1158,6 +1278,8 @@ cdir $MODPATH/system/bin
 cp -pf $MODPATH/bin/litegapps $MODPATH/system/bin/
 chmod 755 $MODPATH/system/bin/litegapps
 chmod 755 $MODPATH/action.sh
+write_litegapps_info $MODPATH/system/bin/litegapps
+warn_other_install
 
 #Litegapps service
 if [ ! -f $LITEGAPPS/disable_post_fs ] && [ $TYPEINSTALL = systemless ]; then

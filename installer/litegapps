@@ -11,6 +11,10 @@ propversion=v1.2
 propcode=12
 propdate=01-08-2024
 
+# The installer replaces the next line with the litegapps_* lines of the
+# LiteGapps installed on this device (write_litegapps_info in customize.sh).
+# @LITEGAPPS_INFO@
+
 # Colors
 GREEN='\e[01;32m'
 RED='\e[01;31m'
