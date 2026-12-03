@@ -16,7 +16,8 @@ LG_CFG_zip_level=1 bash build.sh make litegapps lite arm64 37
 - `LG_CFG_build_status=test` names the zip `-unofficial`, so it can never pass
   for a release.
 - No host brotli needed: `BIN_TEST` falls back to `bin/<arch>/brotli`, which
-  runs on the VPS (unlike `bin/<arch>/xz`).
+  runs on the VPS (unlike `bin/<arch>/xz`). The panel image has its own. The
+  zip then carries `bin/<arch>/brotli` for the device to decompress with.
 - **Delete the test output afterwards**:
   `output/litegapps/<arch>/<sdk>/<variant>/<date>/`. A batch release uploads a
   target's whole output tree, so a leftover test zip would be published. Look

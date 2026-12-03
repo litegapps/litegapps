@@ -76,4 +76,4 @@ LG_CFG_zip_level=1 bash build.sh make litegapps lite arm64 37
 Use `br`, not `brotli`. Delete the test zip's
 `output/litegapps/<arch>/<sdk>/<variant>/<date>/` afterwards, since a batch
 release uploads that tree. Releases stay `xz -9e` / zip 9. Details are in
-CLAUDE.md under "Test builds".
+`.claude/rules/test-builds.md`; topic rules in general live in `.claude/rules/`.

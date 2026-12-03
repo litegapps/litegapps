@@ -43,10 +43,22 @@ Installing is a different matter: a finished zip only needs ~65 MiB to
 decompress on the phone, whatever machine built it.
 
 For the full working guide, see the `build-litegapps` skill
-(`.claude/skills/build-litegapps/SKILL.md`). Topic rules live in
-`.claude/rules/`: `test-builds.md` (brotli 1 / zip 1 for test builds) and
-`litegapps-info.md` (the info block in `/system/bin/litegapps` that Lico reads). `AGENTS.md` is the short version
+(`.claude/skills/build-litegapps/SKILL.md`). `AGENTS.md` is the short version
 of the rules in this file, for agents that do not read this one.
+
+## Where rules go
+
+**New rules go in `.claude/rules/<topic>.md`, not in this file**, so it does
+not keep growing (the maintainer's rule). Give a rule that only matters for
+some files a `paths:` frontmatter, so it loads only when those files are
+touched. Here keep at most a one-line pointer where the topic comes up. When a
+section here changes a lot anyway, move it into a rule file rather than adding
+to it. Current rules:
+
+- `test-builds.md`: test builds use brotli 1 / zip 1 through `LG_CFG_*`, and
+  the test output is deleted afterwards.
+- `litegapps-info.md` (for `installer/**`, `lib/litegapps.sh`): the info block
+  in `/system/bin/litegapps` that Lico reads.
 
 ## Build commands
 
@@ -103,31 +115,9 @@ Logs: `log/make.log` and `log/make_live.log` — **read these first when a build
   checks them against the device **before** touching `bin/<arch>`, so a wrong zip
   fails with "this zip is for arm, but this device is arm64" instead of a chmod
   error. It also writes `litegapps_android=`, `litegapps_status=` and
-  `litegapps_build_date=` there. The **litegapps info block** is a run of
-  `litegapps_*` lines in `/system/bin/litegapps`, written in two parts.
-  `_litegapps_write_info` (`lib/litegapps.sh`, just before `make_zip`)
-  replaces the template's `# @LITEGAPPS_INFO@` line in the zip's
-  `bin/litegapps` with what the build knows: version, code, codename, variant,
-  arch, sdk, android, build status/builder/date/time (UTC)/commit, zip name,
-  gapps source, compression and its level, zip level, `litegapps_gapps` (base
-  app folders) and `litegapps_modules`. It leaves `# @LITEGAPPS_INSTALL_INFO@`,
-  which `write_litegapps_info` (`customize.sh`) fills on the device:
-  `install_type` (kopi/systemless), `install_manager`
-  (magisk/kernelsu/kernelsu_next/apatch/recovery/android), install date and
-  time, `litegapps_installed` (app folders really installed) and
-  `litegapps_removed` (ROM apps it debloated). A zip built without the build
-  part gets the whole block from `module.prop` at install time. Lists are
-  comma separated.
-  That block is the **contract with Lico** (lico-source), which reads it
-  without root: it is the only LiteGapps file an app can read, because a custom
-  `ro.litegapps.*` prop would get `default_prop`, which apps cannot read. Keep
-  the names (`_`, never `.`: the lines are shell, and `a.b=c` runs as a
-  command), the `# >>> litegapps info` / `# <<< litegapps info` markers, and the
-  `[A-Za-z0-9._,:-]` filter on every value (in both the build and the installer). Each install writes its own copy, so
-  with kopi and systemless both installed, the visible copy (the module's,
-  while it is enabled) names the install Android uses; `warn_other_install`
-  prints a warning then. For kopi the file is in `list_install_system`, so
-  addon.d carries the block across ROM updates unchanged. On any failure `report_bug` writes the reason into the log before
+  `litegapps_build_date=` there. The build and the installer also write the
+  **litegapps info block** into `/system/bin/litegapps`, which Lico reads:
+  see `.claude/rules/litegapps-info.md`. On any failure `report_bug` writes the reason into the log before
   `make_log` packs it. The log is `[LOG]litegapps_<version>.tar.gz`, packed with
   the environment's own `tar`/`gzip` (toybox has `tar` since Android 7 and `gzip`
   since Android 9; Magisk/KernelSU/APatch busybox has both, and TWRP builds carry
@@ -564,34 +554,8 @@ back to `bin/<arch>/xz`, which is an Android binary and hangs on the VPS - so
 the host must have xz installed (the panel image does). `zip -9` on an
 already-xz'd file costs ~3 s and is not worth parallelising.
 
-### Test builds: brotli 1, zip 1
-
-A build that only checks that something works (the zip's layout, the
-installer, a script change) uses **brotli level 1 and zip level 1**. It is
-the maintainer's rule, so a test does not wait for `xz -9e`. Pass them as
-`LG_CFG_*` overrides (read by `get_config()` before the file), never by
-editing `config`:
-
-```bash
-LG_CFG_build_status=test LG_CFG_compression=br LG_CFG_compression_level=1 \
-LG_CFG_zip_level=1 bash build.sh make litegapps lite arm64 37
-```
-
-- The value is `br`, not `brotli`: the build looks for the archive as
-  `files.tar.<compression>` and `brotli -j` always writes `.br`, which is
-  also the only name the installer accepts (`files.tar.br`).
-- `build_status=test` names the zip `-unofficial`, so it is never mistaken
-  for a release.
-- Measured 2026-12-04 on lite arm64/37 (VPS, 8 cores): `xz -9e` + zip 9 took
-  3 m 21 s and 112 MiB, brotli 1 + zip 1 took 10 s and 158 MiB.
-- The host needs no brotli: `BIN_TEST` falls back to `bin/<arch>/brotli`,
-  which runs on the VPS (unlike `bin/<arch>/xz`). The panel image has its own.
-  The zip then carries `bin/<arch>/brotli` for the device to decompress with.
-- **Delete the test output afterwards**: `output/litegapps/<arch>/<sdk>/<variant>/<date>/`.
-  A batch release uploads whatever is in a target's output tree, so a
-  leftover brotli-1 zip would be published.
-- Releases and anything uploaded stay at `xz -9e` / zip 9; never pass these
-  overrides to a panel job.
+Test builds are the exception: brotli 1 / zip 1, see
+`.claude/rules/test-builds.md`.
 
 ## Shared files.tar (litegapps.tar=multi)
 
