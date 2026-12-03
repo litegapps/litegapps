@@ -59,6 +59,9 @@ to it. Current rules:
   the test output is deleted afterwards.
 - `litegapps-info.md` (for `installer/**`, `lib/litegapps.sh`): the info block
   in `/system/bin/litegapps` that Lico reads.
+- `webui.md` (for `installer/webroot/**`, `installer/action.sh`): the
+  systemless module's WebUI is modern Material 3 like Yurikey Manager, offline,
+  with a fixed list of root commands.
 
 ## Build commands
 
