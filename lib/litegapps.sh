@@ -267,6 +267,12 @@ make_flashable_litegapps(){
 			else
 				ERROR "action.sh <$utils/action.sh> not found"
 			fi
+		# WebUI of the systemless module (the root manager opens <module>/webroot)
+			if [ -f $utils/webroot/index.html ]; then
+				cp -af $utils/webroot $tmp77/
+			else
+				ERROR "webroot <$utils/webroot> not found"
+			fi
 		# Customize.sh
 			if [ -f $utils/customize.sh ]; then
 				cp -pf $utils/customize.sh $tmp77/

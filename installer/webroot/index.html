@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<!--
+  LiteGapps WebUI, for the systemless module (KernelSU, KernelSU Next, APatch,
+  and MMRL or KsuWebUI on Magisk). Material 3 with BeerCSS, styled after
+  Yurikey Manager. Fully offline. Third-party notices: LICENSES.md.
+  by The LiteGapps Open Source Project, GNU GPL v3 or later.
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#101510">
+  <title>LiteGapps</title>
+  <link rel="stylesheet" href="css/beer.min.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="dark">
+  <script src="js/theme.js"></script>
+
+  <main>
+    <!-- Home -->
+    <section id="page-home" class="page active">
+      <header class="page-head">
+        <div>
+          <p class="eyebrow" id="home-eyebrow">Systemless module</p>
+          <h1 class="page-title" id="home-title">LiteGapps</h1>
+        </div>
+        <button class="circle tonal refresh" type="button" data-i18n-label="action.refresh"><i>refresh</i></button>
+      </header>
+
+      <div class="notices"></div>
+
+      <article class="hero">
+        <div class="hero-chips">
+          <span class="chip small variant" id="hero-variant">-</span>
+          <span class="chip small" id="hero-status">-</span>
+        </div>
+        <div class="hero-version" id="hero-version">-</div>
+        <p class="hero-sub" id="hero-sub" data-i18n="home.loading">Reading the device...</p>
+        <div class="hero-install">
+          <i>layers</i><span id="hero-install">-</span>
+        </div>
+      </article>
+
+      <div class="tiles">
+        <article class="tile">
+          <i>android</i>
+          <span class="tile-label" data-i18n="home.tile.android">Android</span>
+          <span class="tile-value" id="tile-android">-</span>
+        </article>
+        <article class="tile">
+          <i>memory</i>
+          <span class="tile-label" data-i18n="home.tile.arch">Architecture</span>
+          <span class="tile-value" id="tile-arch">-</span>
+        </article>
+        <article class="tile">
+          <i>calendar_today</i>
+          <span class="tile-label" data-i18n="home.tile.build">Build date</span>
+          <span class="tile-value" id="tile-build">-</span>
+        </article>
+        <article class="tile">
+          <i>shield</i>
+          <span class="tile-label" data-i18n="home.tile.root">Root manager</span>
+          <span class="tile-value" id="tile-root">-</span>
+        </article>
+      </div>
+
+      <article class="card">
+        <h2 class="card-title"><i>deployed_code</i><span data-i18n="home.litegapps">LiteGapps</span></h2>
+        <dl class="rows" id="rows-litegapps"></dl>
+      </article>
+
+      <article class="card">
+        <h2 class="card-title"><i>mobile</i><span data-i18n="home.device">Device</span></h2>
+        <dl class="rows" id="rows-device"></dl>
+      </article>
+
+      <article class="card">
+        <h2 class="card-title"><i>apps</i><span data-i18n="home.apps">Installed apps</span></h2>
+        <div class="chips" id="chips-installed"></div>
+        <div id="versions-block" hidden>
+          <h3 class="card-subtitle" data-i18n="home.versions">App versions</h3>
+          <div class="chips" id="chips-versions"></div>
+        </div>
+        <h3 class="card-subtitle" data-i18n="home.removed">ROM apps replaced</h3>
+        <div class="chips" id="chips-removed"></div>
+        <h3 class="card-subtitle" data-i18n="home.modules">Modules</h3>
+        <div class="chips" id="chips-modules"></div>
+      </article>
+    </section>
+
+    <!-- Check -->
+    <section id="page-check" class="page">
+      <header class="page-head">
+        <div>
+          <p class="eyebrow" id="check-eyebrow">Whether Google apps are installed correctly</p>
+          <h1 class="page-title" data-i18n="check.title">Check</h1>
+        </div>
+        <button class="circle tonal refresh" type="button" data-i18n-label="action.refresh"><i>refresh</i></button>
+      </header>
+
+      <div class="notices"></div>
+
+      <article class="summary" id="check-summary">
+        <i id="summary-icon">hourglass_empty</i>
+        <div>
+          <div class="summary-title" id="summary-title" data-i18n="home.loading">Reading the device...</div>
+          <div class="summary-text" id="summary-text"></div>
+        </div>
+      </article>
+
+      <div id="app-cards"></div>
+    </section>
+
+    <!-- Settings -->
+    <section id="page-settings" class="page">
+      <header class="page-head">
+        <div>
+          <p class="eyebrow">LiteGapps</p>
+          <h1 class="page-title" data-i18n="settings.title">Settings</h1>
+        </div>
+      </header>
+
+      <article class="card">
+        <h2 class="card-title"><i>dark_mode</i><span data-i18n="settings.theme">Theme</span></h2>
+        <p class="card-desc" data-i18n="settings.theme_desc">Follow the system, or always light or dark</p>
+        <nav class="group connected segmented" id="theme-group">
+          <button type="button" data-value="auto"><i>brightness_auto</i><span data-i18n="settings.theme.auto">Auto</span></button>
+          <button type="button" data-value="light"><i>light_mode</i><span data-i18n="settings.theme.light">Light</span></button>
+          <button type="button" data-value="dark"><i>dark_mode</i><span data-i18n="settings.theme.dark">Dark</span></button>
+        </nav>
+      </article>
+
+      <article class="card">
+        <h2 class="card-title"><i>translate</i><span data-i18n="settings.language">Language</span></h2>
+        <p class="card-desc" data-i18n="settings.language_desc">Auto follows the device language</p>
+        <nav class="group connected segmented" id="language-group">
+          <button type="button" data-value="auto"><span data-i18n="settings.language.auto">Auto</span></button>
+          <button type="button" data-value="en"><span>English</span></button>
+          <button type="button" data-value="id"><span>Indonesia</span></button>
+        </nav>
+      </article>
+
+      <article class="card">
+        <h2 class="card-title"><i>info</i><span data-i18n="settings.about">About</span></h2>
+        <p class="card-desc" data-i18n="settings.about_text">A small, systemless Google Apps package for Android.</p>
+        <dl class="rows">
+          <div class="row-item"><dt data-i18n="settings.version">Module version</dt><dd id="about-version">-</dd></div>
+        </dl>
+        <h3 class="card-subtitle" data-i18n="settings.links">Links</h3>
+        <div class="links">
+          <button type="button" class="link" data-link="website"><i>language</i><span data-i18n="settings.website">Website</span><i class="end">open_in_new</i></button>
+          <button type="button" class="link" data-link="channel"><i>campaign</i><span data-i18n="settings.channel">Telegram channel</span><i class="end">open_in_new</i></button>
+          <button type="button" class="link" data-link="group"><i>forum</i><span data-i18n="settings.group">Telegram group</span><i class="end">open_in_new</i></button>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <nav class="bottom" id="nav">
+    <a class="active" data-page="home"><i>home</i><span data-i18n="nav.home">Home</span></a>
+    <a data-page="check"><i>fact_check</i><span data-i18n="nav.check">Check</span></a>
+    <a data-page="settings"><i>settings</i><span data-i18n="nav.settings">Settings</span></a>
+  </nav>
+
+  <script src="js/bridge.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
