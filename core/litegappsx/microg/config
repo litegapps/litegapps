@@ -2,3 +2,5 @@ name=LiteGappsX MicroG
 dir_name=microg
 modules=false
 desc=litegapps is a google apps package that supports almost all arch and android versions while maintaining lightness, saving battery and more.
+# versions of the apps in cross_system, <dir>:<version>; update it with the apps
+apps.version=GmsCore:0.3.18.252432,Phonesky:0.3.18.40226,GoogleFrameworkServices:v0.1.0,Aurora:4.8.5

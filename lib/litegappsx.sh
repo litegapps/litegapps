@@ -4,11 +4,62 @@
 # LiteGappsX product: restore / make / clean.
 # Sourced by build.sh (shared helpers + globals, see lib/litegapps.sh header).
 #
-# Copyright 2020 - 2025 The LiteGapps Project
+# Copyright 2020 - 2026 The LiteGapps Project
 #################################################
 
 # per-variant config reader (BASED is set by the caller loop)
 read_config(){ getp "$1" "$BASED/config"; }
+
+#################################################
+# litegapps info block of the zip's bin/litegapps (see lib/litegapps.sh,
+# _litegapps_write_info, and .claude/rules/litegapps-info.md). The zip is
+# universal, so instead of litegapps_arch / litegapps_sdk it names what it
+# supports (litegapps_target_*), and the installer adds the device's own
+# arch, sdk and android to the install part.
+# _litegappsx_write_info <bin/litegapps in the build tree> <zip name>
+#################################################
+_litegappsx_write_info(){
+	local target="$1" zipname="$2" info="$tmp/litegapps_info" sdks first last apps commit
+	if [ ! -f "$target" ] || ! grep -q '^# @LITEGAPPS_INFO@$' "$target"; then
+		printlog "! <$target> has no # @LITEGAPPS_INFO@ line, litegapps info not written"
+		return 0
+	fi
+	sdks="$(ls -1 "$BASED/gapps/cross_sdk" 2>/dev/null | grep -E '^[0-9]+$' | sort -n)"
+	first="$(echo "$sdks" | head -n1)"
+	last="$(echo "$sdks" | tail -n1)"
+	apps="$(find "$BASED/gapps/cross_system" -type d 2>/dev/null | grep -E '/(priv-)?app/[^/]+$' | sed 's|.*/||' | sort -u | tr '\n' ',' | sed 's/,$//')"
+	commit="$(git -C "$base" rev-parse --short HEAD 2>/dev/null)"
+	{
+		echo "# >>> litegapps info: written by the build and the installer, read by Lico. Do not edit."
+		echo "litegapps_version=$(_litegapps_info_value "v$PROP_VERSION")"
+		echo "litegapps_version_code=$(_litegapps_info_value "$PROP_VERSIONCODE")"
+		echo "litegapps_codename=$(_litegapps_info_value "$(get_config codename)")"
+		echo "litegapps_variant=$(_litegapps_info_value "$VARIANT")"
+		echo "litegapps_type=litegappsx"
+		echo "litegapps_target_arch=arm,arm64,x86,x86_64"
+		echo "litegapps_target_sdk=$(_litegapps_info_value "$(echo "$sdks" | tr '\n' ',' | sed 's/,$//')")"
+		echo "litegapps_target_android=$(_litegapps_info_value "$(get_android_version "$first")-$(get_android_version "$last")")"
+		echo "litegapps_build_status=$(_litegapps_info_value "$PROP_STATUS")"
+		echo "litegapps_builder=$(_litegapps_info_value "$PROP_BUILDER")"
+		echo "litegapps_build_date=$(date +%Y-%m-%d)"
+		echo "litegapps_build_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+		echo "litegapps_build_commit=$(_litegapps_info_value "$commit")"
+		echo "litegapps_zip=$(_litegapps_info_value "$zipname")"
+		echo "litegapps_gapps_source=sdk.zip,cross_system.zip"
+		echo "litegapps_compression=$(_litegapps_info_value "$(get_config compression)")"
+		echo "litegapps_compression_level=$(_litegapps_info_value "$(get_config compression.level)")"
+		echo "litegapps_zip_level=$(_litegapps_info_value "$(get_config zip.level)")"
+		echo "litegapps_gapps=$(_litegapps_info_value "$apps")"
+		echo "litegapps_apps_version=$(_litegapps_info_value "$(read_config apps.version)")"
+		echo "# @LITEGAPPS_INSTALL_INFO@"
+		echo "# <<< litegapps info"
+	} > "$info"
+	sed -i "/^# @LITEGAPPS_INFO@\$/r $info" "$target"
+	sed -i '/^# @LITEGAPPS_INFO@$/d' "$target"
+	sedlog "- litegapps info in <$target>"
+	cat "$info" >> $log
+	rm -f "$info"
+}
 
 #################################################
 # Build one flashable zip for the current $BASED variant
@@ -17,7 +68,8 @@ make_flashable_litegappsx(){
 		tmp77=$tmp
 		cdir $tmp77
 		printlog "- Build flashable"
-		for YR in arm arm64; do
+		# one zip for every device: the installer runs bin/<device arch>
+		for YR in arm arm64 x86 x86_64; do
 			copy_binary_flashable $YR $tmp77/bin/$YR
 		done
 			# copy installer payload (kopi installer)
@@ -42,6 +94,12 @@ make_flashable_litegappsx(){
 				cp -pf $utils/action.sh $tmp77/
 			else
 				ERROR "action.sh <$utils/action.sh> not found"
+			fi
+		# WebUI of the systemless module (the root manager opens <module>/webroot)
+			if [ -f $utils/webroot/index.html ]; then
+				cp -af $utils/webroot $tmp77/
+			else
+				ERROR "webroot <$utils/webroot> not found"
 			fi
 		# Customize.sh
 			if [ -f $utils/customize.sh ]; then
@@ -84,12 +142,22 @@ make_flashable_litegappsx(){
 		SED "$(getp date $MODULE_PROP)" "$(date +%d-%m-%Y)" $MODULE_PROP
 		SED "$(getp description $MODULE_PROP)" "$MODULE_DESC" $MODULE_PROP
 		sed -i 's,'"$(getp updateJson $MODULE_PROP)"','"${MODULE_UPDATE}"',g' $MODULE_PROP
+		# What the installer writes into the litegapps info block of
+		# /system/bin/litegapps. No litegapps_arch / litegapps_sdk: this zip is
+		# for every arch and SDK, so the installer takes the device's own.
+		sed -i '/^litegapps_variant=/d;/^litegapps_status=/d;/^litegapps_build_date=/d' $MODULE_PROP
+		{
+			echo "litegapps_variant=$VARIANT"
+			echo "litegapps_status=$PROP_STATUS"
+			echo "litegapps_build_date=$(date +%Y-%m-%d)"
+		} >> $MODULE_PROP
 
 		#set time stamp
 		set_time_stamp $tmp77
 
 		local NAME_ZIP="$(read_config name | sed "s/ /-/g")-v${PROP_VERSION}-${PROP_STATUS}.zip"
 		local OUT_ZIP=$out/litegappsx/$(read_config dir_name)/v${PROP_VERSION}/$NAME_ZIP
+		_litegappsx_write_info $tmp77/bin/litegapps "$NAME_ZIP"
 		make_zip $tmp77 $OUT_ZIP
 	}
 
@@ -174,55 +242,48 @@ litegappsx_clean(){
 }
 
 #################################################
-# restore body (moved from core/litegappsx/*/restore.sh)
+# restore body
+#
+# The sources are files-server/litegappsx/<dir_name>/{sdk,cross_system}.zip
+# on SourceForge (and its Drive mirror), fetched with fetch_source like the
+# litegapps variants. They used to come from gitlab.com/litegapps, which no
+# longer exists.
+#   sdk.zip          cross_sdk/<sdk>/system/...  framework files per Android
+#   cross_system.zip cross_system/system/...     microG, Companion, GsfProxy,
+#                                                Aurora and their permissions
+# The installer can also take an arch/<arch>/ tree (arch.zip); microG needs
+# none, since its APKs carry the libraries of every ABI.
 #################################################
 _litegappsx_restore_variant(){
-GAPPS_FILES=$BASED/files
-GAPPS=$BASED/gapps
-MODULES=$BASED/modules
-MODULES_FILES=$BASED/modules_files
-for i in $GAPPS $GAPPS_FILES $MODULES $MODULES_FILES; do
-	[ ! -d $i ] && cdir $i
-done
-printlog " "
-printlog "        Litegapps++ MicroG restore"
-printlog " "
-for WAHYU in sdk cross_system arch; do
-	if [ -f $GAPPS_FILES/$WAHYU.zip ]; then
-		printlog "1. Available : $WAHYU.zip"
-		printlog "    Size zip : $(du -sh $GAPPS_FILES/$WAHYU.zip | cut -f1)"
-		unzip -o $GAPPS_FILES/$WAHYU.zip -d $GAPPS >/dev/null 2>&1
-		if [ $? -eq 0 ]; then
-		printlog "    Extract status : Successful"
+	local GAPPS_FILES=$BASED/files GAPPS=$BASED/gapps DIR NUM=0 W ZIP
+	DIR=$(read_config dir_name)
+	cdir $GAPPS_FILES
+	printlog " "
+	printlog "        LiteGappsX $DIR restore"
+	printlog " "
+	# a fresh tree, so nothing of an older source is left behind
+	del $GAPPS
+	cdir $GAPPS
+	for W in sdk cross_system; do
+		NUM=$((NUM + 1))
+		ZIP=$GAPPS_FILES/$W.zip
+		# a cached zip is only trusted when it tests clean
+		if [ -f "$ZIP" ] && unzip -tq "$ZIP" >/dev/null 2>&1; then
+			printlog "${NUM}. Available •> <$ZIP>"
 		else
-		printlog "    Extract status : Failed"
-		printlog "    REMOVING FILES"
-		del $GAPPS_FILES/$WAHYU.zip
-		exit 1
+			del "$ZIP"
+			printlog "${NUM}. Downloading : litegappsx/$DIR/$W.zip"
+			fetch_source "litegappsx/$DIR/$W.zip" "$ZIP"
+			printlog "     File size : $(du -sh "$ZIP" 2>/dev/null | cut -f1)"
 		fi
-	else
-		printlog "1. Downloading : $WAHYU.zip"
-       curl -L -o $GAPPS_FILES/$WAHYU.zip https://gitlab.com/litegapps/litegapps-server/-/raw/main/litegapps++/microg/$WAHYU.zip >/dev/null 2>&1
-       if [  $? -eq 0 ]; then
-       	printlog "     Downloading status : Successful"
-       	printlog "     File size : $(du -sh $GAPPS_FILES/$WAHYU.zip | cut -f1)"
-       else
-       	printlog "     Downloading status : Failed"
-       	printlog "     ! PLEASE CEK YOUR INTERNET CONNECTION AND RESTORE AGAIN"
-       	del $GAPPS_FILES/$WAHYU.zip
-       	exit 1
-       fi
-       unzip -o $GAPPS_FILES/$WAHYU.zip -d $GAPPS >/dev/null 2>&1
-       if [ $? -eq 0 ]; then
-       	printlog "     Unzip : $GAPPS_FILES/$WAHYU.zip"
-       	printlog "     unzip status : Successful"
-       else
-       	printlog "     Unzip : $GAPPS_FILES/$WAHYU.zip"
-       	printlog "     unzip status : Failed"
-       	printlog "     REMOVING FILES"
-       	del $GAPPS_FILES/$WAHYU.zip
-       	exit 1
-       fi
-	fi
-done
+		printlog "     Extracting : $W.zip"
+		if unzip -o "$ZIP" -d "$GAPPS" >/dev/null 2>&1; then
+			printlog "     Extract status : Successful"
+		else
+			printlog "     Extract status : Failed !!"
+			printlog "     REMOVING FILES"
+			del "$ZIP" "$GAPPS"
+			exit 1
+		fi
+	done
 }

@@ -48,6 +48,9 @@ never reimplements build logic.
   Database backups that go to `<project>/db/` are therefore always encrypted,
   with a key derived from the SourceForge ssh key so a new VPS with that key
   can restore them. Moving the panel: `.claude/skills/migrate-panel/SKILL.md`.
+- The official repositories are the GitHub organization
+  https://github.com/litegapps (`.claude/rules/litegapps-org.md`); use its
+  tools (e.g. `litegapps-permissions` for privapp XMLs) before writing new ones.
 
 ## Before deploying the panel
 

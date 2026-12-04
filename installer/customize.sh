@@ -379,15 +379,18 @@ litegappsx(){
 	if [ -d $TMPDIR/cross_sdk/$API ]; then
 		cp -af $TMPDIR/cross_sdk/$API/* $TMPDIR/$ARCH/$API/
 	else
-		print "+ Architecture Support"
-		for A1 in $(ls -1 $TMPDIR/arch); do
-			printlog "         $A1"
-		done
+		# arch/ is optional (microG ships every ABI inside its APKs)
+		if [ -d $TMPDIR/arch ]; then
+			print "+ Architecture Support"
+			for A1 in $(ls -1 $TMPDIR/arch); do
+				printlog "         $A1"
+			done
+		fi
 		print "+ Android Version Support"
 		for A2 in $(ls -1 $TMPDIR/cross_sdk); do
-			printlog "         $(get_android_version $A2)"
+			printlog "         $(get_android_version $A2) (SDK $A2)"
 		done
-		report_bug "Your Android Version Not Support (litegappsX)"
+		report_bug "this zip does not support Android $(get_android_version $API) (SDK $API) - LiteGappsX"
 	fi
 
 	#arch
@@ -1001,6 +1004,13 @@ write_litegapps_info(){
 		echo "litegapps_install_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 		echo "litegapps_installed=$(info_value "$(info_apps "$MODPATH/system" installed)")"
 		echo "litegapps_removed=$(info_value "$removed")"
+		# a universal zip (LiteGapps microG) names no arch or SDK in its build
+		# part, only litegapps_target_*: write the device's own here
+		if grep -q '^# @LITEGAPPS_INSTALL_INFO@$' "$target" && ! grep -q '^litegapps_arch=' "$target"; then
+			echo "litegapps_arch=$(info_value "$ARCH")"
+			echo "litegapps_sdk=$(info_value "$API")"
+			echo "litegapps_android=$(info_value "$(get_android_version "$API")")"
+		fi
 	} > "$info.install"
 	if grep -q '^# @LITEGAPPS_INSTALL_INFO@$' "$target"; then
 		put_lines "$target" "# @LITEGAPPS_INSTALL_INFO@" "$info.install"

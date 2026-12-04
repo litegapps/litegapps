@@ -36,6 +36,12 @@ core/litegapps/go/gapps
 core/litegapps/go/modules
 core/litegapps/lite/gapps
 core/litegapps/lite/modules
+core/litegapps/superlite/gapps
+core/litegapps/superlite/modules
+core/litegappsx/microg/gapps
+core/litegappsx/microg/files
+core/litegappsx/microg/modules
+core/litegappsx/microg/modules_files
 output
 tmp
 files_tmp
