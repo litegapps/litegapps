@@ -55,13 +55,23 @@ touched. Here keep at most a one-line pointer where the topic comes up. When a
 section here changes a lot anyway, move it into a rule file rather than adding
 to it. Current rules:
 
+- `litegapps-org.md`: the official repos are the GitHub organization
+  github.com/litegapps (permissions builder, updater, website, Lico).
 - `test-builds.md`: test builds use brotli 1 / zip 1 through `LG_CFG_*`, and
   the test output is deleted afterwards.
-- `litegapps-info.md` (for `installer/**`, `lib/litegapps.sh`): the info block
-  in `/system/bin/litegapps` that Lico reads.
+- `litegapps-info.md` (for `installer/**`, `lib/litegapps.sh`, `lib/litegappsx.sh`):
+  the info block in `/system/bin/litegapps` that Lico reads, written in two
+  steps - by the build into the tmp tree before the zip (LiteGapps and microG)
+  and by the installer (systemless and kopi).
 - `webui.md` (for `installer/webroot/**`, `installer/action.sh`): the
   systemless module's WebUI is modern Material 3 like Yurikey Manager, offline,
   with a fixed list of root commands.
+- `package-setupwizard.md` (for `packages/**`, `lib/litegapps.sh`): Pixel Setup
+  Wizard is never in the package `core/` (bootloops Lineage-based ROMs); arm64
+  keeps it in `gapps_etc/`, other arches drop it.
+- `litegapps-microg.md` (for `lib/litegappsx.sh`, `core/litegappsx/**`):
+  LiteGapps microG - universal zip, sources, how to update microG and its
+  privapp permissions, where it is published.
 
 ## Build commands
 
@@ -130,13 +140,16 @@ Logs: `log/make.log` and `log/make_live.log` — **read these first when a build
   multi-call binary without applet symlinks. Without gzip it
   is a plain `.tar`; without tar the `log/` folder is kept. No `zip` binary is
   shipped in flashable zips any more.
+  `installer/webroot/` is the systemless module's WebUI (rules in
+  `.claude/rules/webui.md`; `tools/webui-icons.py` cuts its icon font).
 - `config` — top-level build config (version, compression, which products/variants).
 - `core/litegapps/<variant>/` — one dir per variant
   (`lite core go micro pixel nano basic user superlite`), each with its own `config`,
   `restore/`, `gapps/`, `modules/`, `utils/README.md`. They do not all restore the
   same gapps zip - see "Variants and where their gapps come from" below, which
   is the rule superlite, lite and go all hang off.
-- `core/litegappsx/` — second product, `microg` only, off by default (`litegappsx.build=false`).
+- `core/litegappsx/` — second product, `microg` only, off by default (`litegappsx.build=false`);
+  see `.claude/rules/litegapps-microg.md`.
 - `packages/` — addon/apk packaging tool (a vendored standalone sub-project; called as a
   black box via `bash packages/make make $ARCH $SDK`, has its own `packages/utils` installer).
 - `sf-build.sh` — legacy maintainer auto-build, runs on the **SourceForge build VPS**
@@ -662,6 +675,12 @@ check afterwards found nothing left to copy. Things learned setting it up:
   so a new or changed `~/.config/rclone/rclone.conf` needs
   `sudo docker compose -p litegapps-web restart web` for the entrypoint to
   copy it in.
+- 2026-12-04: `~/.config/rclone/rclone.conf` was found **missing** (the
+  folder empty since 2026-10-03), so every restore set to Drive had silently
+  fallen back to SourceForge and nothing reached the mirror. It was rebuilt
+  from the same token (refresh call -> real access token + expiry, mode 600)
+  and the container restarted. If Drive restores look slow again, check that
+  file first: `rclone listremotes` inside the container must print `gdrive:`.
 - Restoring from the mirror is wired in and verified (panel job #70 restored
   lite arm64/29 from Drive; a missing Drive folder fell back to SourceForge).
   The setting was left on **Google Drive** after that test.
