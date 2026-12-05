@@ -125,5 +125,8 @@ every upload, only when the maintainer asks for it.
   folder names.
 - The panel only edits `core/litegappsx/microg/config`; it has no microG
   build or release.
-- Lico counts it as LiteGapps (same packages + `/system/bin/litegapps`) and
-  does not read the info block yet.
+- Lico counts it as LiteGapps (same packages + `/system/bin/litegapps`). Since
+  2026-12-04 (not released yet) it reads the info block: microG's certificate
+  is expected, it checks signature spoofing, and it refuses Google's GmsCore /
+  PlayStore / GSF core addons over microG (lico-source
+  `.claude/rules/litegapps-info.md`).

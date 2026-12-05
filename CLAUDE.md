@@ -493,7 +493,8 @@ the **sources**, not the build code, so read the reason before touching
 anything:
 
 - `restore gagal` with `! <path> is not on SourceForge either` - that source
-  zip exists nowhere (seen on `arm/32`, `arm/33`, `x86_64/31-33`). Downloads
+  zip exists nowhere (it is also printed when a download breaks off, so
+  check the file on SourceForge before believing it). Downloads
   use `curl -f`, so SourceForge's 404 page (~48 KB of HTML) is no longer
   saved as the zip and misreported as `Extract status : Failed`.
 - `- <...>-lite.zip is not on SourceForge` / `is not on SourceForge either`
@@ -686,10 +687,13 @@ check afterwards found nothing left to copy. Things learned setting it up:
   The setting was left on **Google Drive** after that test.
 
 **Other open items:**
-- Missing sources on SourceForge (the cause of every failed restore):
-  gapps `arm/32`, `arm/33`, `x86_64/31-33`; addon `package/arm/31`,
-  `x86/29`, `x86_64/29`, `x86_64/31`. They now fail with "not on SourceForge
-  either" instead of a bogus extract error; the files still need uploading.
+- Missing sources on SourceForge: batch #106 (2026-12-05, SDK 31-37, all
+  arches, 144/144 ok) restored gapps `arm/32`, `arm/33`, `x86_64/31-33` and
+  addon `package/arm/31`, `x86_64/31`, which were listed as missing here;
+  only the `-lite.zip` of non-arm64 targets is absent (expected). Addon
+  `x86/29` and `x86_64/29` are unchecked. The "not on SourceForge either"
+  message is also printed for a download that broke off (curl exit other
+  than 22); separating the two in `fetch_source` / `fetch_package` is open.
 - 2026-09-23: the non-arm64 `files-server/litegapps/*/<sdk>-lite.zip` were
   deleted on the user's request (arm/34-36, x86/35, x86_64/34-37); lite on
   those targets now restores from `<sdk>.zip`.
